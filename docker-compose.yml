@@ -1,0 +1,55 @@
+services:
+  api-gateway:
+    build: .
+    image: banking/api-gateway:latest
+    ports:
+      - "8080:8080"
+    environment:
+      - SPRING_CONFIG_IMPORT=optional:configserver:http://config-server:8888
+      - EUREKA_URL=http://discovery-server:8761/eureka
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - KEYCLOAK_ISSUER_URI=http://keycloak:8080/realms/banking
+    depends_on:
+      - redis
+      - otel-collector
+    networks: [ banknet ]
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8080/actuator/health || exit 1" ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    networks: [ banknet ]
+
+  otel-collector:
+    image: otel/opentelemetry-collector:0.79.0
+    command: [ "--config", "/etc/otel-collector-config.yml" ]
+    volumes:
+      - ./monitoring/otel-collector-config.yml:/etc/otel-collector-config.yml:ro
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+      - "8889:8889"
+    networks:
+      - banknet
+      - observability
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.54
+    container_name: jaeger
+    ports:
+      - "16686:16686"
+      - "14250:14250"
+    networks:
+      - observability
+
+networks:
+  banknet:
+    external: true
+  observability:
+    external: true
